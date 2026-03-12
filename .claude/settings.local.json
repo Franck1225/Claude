@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(open /Users/franckcoffie/Desktop/Claude/tictactoe.html)",
+      "Bash(npm init:*)",
+      "Bash(open \"https://app.netlify.com/drop\")",
+      "Bash(gh auth:*)",
+      "Bash(osacompile -o /dev/null /Users/franckcoffie/Desktop/Claude/imessage-auto-reply.applescript 2>&1)"
+    ]
+  }
+}

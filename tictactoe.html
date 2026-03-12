@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tic Tac Toe - Online</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh;
+    background: #722f37;
+    color: #eee;
+    overflow: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at 20% 50%, rgba(180, 40, 60, 0.4) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 20%, rgba(255, 180, 100, 0.15) 0%, transparent 40%),
+      radial-gradient(ellipse at 50% 80%, rgba(120, 20, 40, 0.5) 0%, transparent 50%);
+    z-index: 0;
+    animation: shiftGlow 8s ease-in-out infinite alternate;
+  }
+
+  @keyframes shiftGlow {
+    0% { opacity: 0.8; }
+    100% { opacity: 1; }
+  }
+
+  #snakeCanvas {
+    position: fixed; inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    width: 100%; height: 100%;
+  }
+
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    z-index: 0;
+  }
+
+  .container {
+    text-align: center;
+    position: relative;
+    z-index: 1;
+    background: rgba(30, 10, 15, 0.55);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 24px;
+    padding: 2.5rem 3rem 2rem;
+    box-shadow:
+      0 25px 60px rgba(0,0,0,0.4),
+      0 0 80px rgba(180, 40, 60, 0.15),
+      inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+
+  h1 {
+    font-size: 2.8rem;
+    margin-bottom: 0.3rem;
+    background: linear-gradient(135deg, #ff6b81, #ffd32a, #ff6b81);
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: shimmer 3s ease-in-out infinite;
+    text-shadow: none;
+    letter-spacing: 2px;
+  }
+
+  @keyframes shimmer {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  .subtitle {
+    font-size: 0.85rem;
+    color: rgba(255,255,255,0.4);
+    margin-bottom: 1.2rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+  }
+
+  .status {
+    font-size: 1.2rem;
+    margin-bottom: 1.2rem;
+    min-height: 2rem;
+    color: #fff;
+    background: linear-gradient(135deg, rgba(255,107,129,0.25), rgba(255,211,42,0.15));
+    display: inline-block;
+    padding: 0.5rem 2rem;
+    border-radius: 50px;
+    font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.1);
+    letter-spacing: 1px;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 110px);
+    gap: 10px;
+    justify-content: center;
+    margin: 1rem auto;
+    padding: 12px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 18px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .cell {
+    width: 110px; height: 110px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 14px;
+    font-size: 2.8rem;
+    font-weight: bold;
+    color: #eee;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .cell::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at center, rgba(255,255,255,0.1), transparent 70%);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .cell:hover:not(.taken) {
+    background: rgba(255,255,255,0.12);
+    transform: scale(1.06);
+    box-shadow: 0 8px 25px rgba(0,0,0,0.3), 0 0 20px rgba(255,107,129,0.15);
+  }
+
+  .cell:hover:not(.taken)::before { opacity: 1; }
+  .cell.taken { cursor: default; }
+
+  .cell.x {
+    color: #ff6b81;
+    text-shadow: 0 0 20px rgba(255,107,129,0.5), 0 0 40px rgba(255,107,129,0.2);
+  }
+
+  .cell.o {
+    color: #ffd32a;
+    text-shadow: 0 0 20px rgba(255,211,42,0.5), 0 0 40px rgba(255,211,42,0.2);
+  }
+
+  .cell.win {
+    background: rgba(255,211,42,0.15);
+    border-color: rgba(255,211,42,0.4);
+    animation: winPulse 0.8s ease-in-out infinite alternate;
+  }
+
+  @keyframes winPulse {
+    0% { box-shadow: 0 0 10px rgba(255,211,42,0.2); }
+    100% { box-shadow: 0 0 30px rgba(255,211,42,0.4), 0 0 60px rgba(255,211,42,0.1); }
+  }
+
+  .score {
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    font-size: 1rem;
+  }
+
+  .score span {
+    padding: 0.4rem 1.2rem;
+    border-radius: 50px;
+    font-weight: 500;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .score .sx { background: rgba(255,107,129,0.15); color: #ff6b81; }
+  .score .so { background: rgba(255,211,42,0.15); color: #ffd32a; }
+  .score .sd { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.6); }
+
+  .btn {
+    margin-top: 1rem;
+    padding: 0.75rem 2.5rem;
+    font-size: 1rem;
+    border: none;
+    border-radius: 50px;
+    background: linear-gradient(135deg, #ff6b81, #c0392b);
+    color: #fff;
+    cursor: pointer;
+    font-weight: 600;
+    letter-spacing: 1px;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 15px rgba(255,107,129,0.3);
+    text-transform: uppercase;
+  }
+
+  .btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(255,107,129,0.4);
+    background: linear-gradient(135deg, #ff8a9b, #e74c3c);
+  }
+
+  .btn:active { transform: translateY(0); }
+
+  .btn.secondary {
+    background: linear-gradient(135deg, rgba(255,255,255,0.15), rgba(255,255,255,0.05));
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+  }
+
+  .btn.secondary:hover {
+    background: linear-gradient(135deg, rgba(255,255,255,0.25), rgba(255,255,255,0.1));
+    box-shadow: 0 8px 25px rgba(0,0,0,0.3);
+  }
+
+  .cell.placed { animation: pop 0.3s ease; }
+
+  @keyframes pop {
+    0% { transform: scale(0.8); }
+    50% { transform: scale(1.1); }
+    100% { transform: scale(1); }
+  }
+
+  /* Lobby */
+  .lobby {
+    position: fixed; inset: 0;
+    z-index: 10;
+    display: flex; justify-content: center; align-items: center;
+  }
+
+  .lobby-box {
+    text-align: center;
+    background: rgba(30, 10, 15, 0.7);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 24px;
+    padding: 3rem 3.5rem;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.5);
+    max-width: 420px;
+    width: 90%;
+  }
+
+  .lobby-box h2 {
+    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+    color: #fff;
+  }
+
+  .lobby-box p {
+    color: rgba(255,255,255,0.5);
+    font-size: 0.9rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .lobby-box .divider {
+    display: flex; align-items: center; gap: 1rem;
+    margin: 1.5rem 0;
+    color: rgba(255,255,255,0.3);
+    font-size: 0.85rem;
+  }
+
+  .lobby-box .divider::before,
+  .lobby-box .divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: rgba(255,255,255,0.1);
+  }
+
+  .lobby-input {
+    width: 100%;
+    padding: 0.8rem 1.2rem;
+    font-size: 1.1rem;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 12px;
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    text-align: center;
+    letter-spacing: 6px;
+    font-weight: 700;
+    text-transform: uppercase;
+    outline: none;
+    transition: border-color 0.3s;
+  }
+
+  .lobby-input:focus {
+    border-color: rgba(255,107,129,0.5);
+  }
+
+  .lobby-input::placeholder {
+    letter-spacing: 2px;
+    font-weight: 400;
+    color: rgba(255,255,255,0.3);
+  }
+
+  /* Room code display */
+  .room-code {
+    font-size: 2.5rem;
+    font-weight: 800;
+    letter-spacing: 10px;
+    color: #ffd32a;
+    text-shadow: 0 0 20px rgba(255,211,42,0.4);
+    margin: 1rem 0;
+    font-family: 'Courier New', monospace;
+    user-select: all;
+  }
+
+  .waiting {
+    color: rgba(255,255,255,0.5);
+    font-size: 0.95rem;
+    animation: blink 1.5s ease-in-out infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* Connection info bar */
+  .conn-info {
+    font-size: 0.8rem;
+    color: rgba(255,255,255,0.4);
+    margin-bottom: 0.5rem;
+    letter-spacing: 1px;
+  }
+
+  .conn-info .dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  .conn-info .dot.green { background: #2ecc71; box-shadow: 0 0 8px rgba(46,204,113,0.5); }
+  .conn-info .dot.yellow { background: #f1c40f; box-shadow: 0 0 8px rgba(241,196,15,0.5); }
+  .conn-info .dot.red { background: #e74c3c; box-shadow: 0 0 8px rgba(231,76,60,0.5); }
+
+  .error-msg {
+    color: #ff6b81;
+    font-size: 0.9rem;
+    margin-top: 0.8rem;
+  }
+
+  .game-area { display: none; }
+  .game-area.active { display: block; }
+
+  .btn-row {
+    display: flex; gap: 0.8rem; justify-content: center; margin-top: 1rem;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="snakeCanvas"></canvas>
+
+<!-- LOBBY -->
+<div class="lobby" id="lobby">
+  <div class="lobby-box">
+    <h1 style="font-size:2.2rem; margin-bottom:0.2rem;">Tic Tac Toe</h1>
+    <p>Play online with a friend</p>
+
+    <!-- Initial state -->
+    <div id="lobbyMenu">
+      <button class="btn" onclick="createGame()">Create Game</button>
+      <div class="divider">or</div>
+      <input class="lobby-input" id="joinInput" type="text" placeholder="Enter code" maxlength="6">
+      <button class="btn secondary" style="margin-top:0.8rem;" onclick="joinGame()">Join Game</button>
+      <div class="error-msg" id="lobbyError"></div>
+    </div>
+
+    <!-- Waiting for opponent -->
+    <div id="lobbyWaiting" style="display:none;">
+      <p style="margin-bottom:0.5rem;">Share this code with your friend:</p>
+      <div class="room-code" id="roomCodeDisplay"></div>
+      <p class="waiting">Waiting for opponent to join...</p>
+      <button class="btn secondary" style="margin-top:1.5rem;" onclick="copyCode()">Copy Code</button>
+      <button class="btn secondary" style="margin-top:0.5rem;" onclick="backToMenu()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- GAME -->
+<div class="container game-area" id="gameArea">
+  <h1>Tic Tac Toe</h1>
+  <div class="conn-info" id="connInfo">
+    <span class="dot green"></span> Connected
+  </div>
+  <div class="subtitle" id="roleLabel">You are X</div>
+  <div class="score">
+    <span class="sx">X: <strong id="sx">0</strong></span>
+    <span class="sd">Draw: <strong id="sd">0</strong></span>
+    <span class="so">O: <strong id="so">0</strong></span>
+  </div>
+  <div class="status" id="status">X's turn</div>
+  <div class="board" id="board"></div>
+  <div class="btn-row">
+    <button class="btn" onclick="requestRestart()">New Game</button>
+    <button class="btn secondary" onclick="leaveGame()">Leave</button>
+  </div>
+</div>
+
+<script>
+// ─── SNAKE BACKGROUND ANIMATION ───
+const canvas = document.getElementById('snakeCanvas');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+const snakeColors = [
+  'rgba(255,107,129,0.35)',
+  'rgba(255,211,42,0.3)',
+  'rgba(46,204,113,0.3)',
+  'rgba(255,140,80,0.3)',
+  'rgba(200,60,60,0.35)',
+  'rgba(180,255,180,0.25)',
+];
+
+class Snake {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.x = Math.random() * canvas.width;
+    this.y = Math.random() * canvas.height;
+    this.length = Math.floor(Math.random() * 40) + 25;
+    this.speed = Math.random() * 1.2 + 0.4;
+    this.angle = Math.random() * Math.PI * 2;
+    this.turnSpeed = (Math.random() - 0.5) * 0.04;
+    this.waveMag = Math.random() * 0.06 + 0.02;
+    this.waveFreq = Math.random() * 0.08 + 0.03;
+    this.time = Math.random() * 1000;
+    this.thickness = Math.random() * 6 + 3;
+    this.color = snakeColors[Math.floor(Math.random() * snakeColors.length)];
+    this.trail = [];
+    this.hasEyes = true;
+    // Build initial trail
+    for (let i = 0; i < this.length; i++) {
+      this.trail.push({ x: this.x, y: this.y });
+    }
+  }
+
+  update() {
+    this.time++;
+    this.angle += this.turnSpeed + Math.sin(this.time * this.waveFreq) * this.waveMag;
+    this.x += Math.cos(this.angle) * this.speed;
+    this.y += Math.sin(this.angle) * this.speed;
+
+    // Wrap around screen
+    if (this.x < -50) this.x = canvas.width + 50;
+    if (this.x > canvas.width + 50) this.x = -50;
+    if (this.y < -50) this.y = canvas.height + 50;
+    if (this.y > canvas.height + 50) this.y = -50;
+
+    this.trail.unshift({ x: this.x, y: this.y });
+    if (this.trail.length > this.length) this.trail.pop();
+  }
+
+  draw() {
+    if (this.trail.length < 2) return;
+
+    // Draw body
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (let i = 1; i < this.trail.length; i++) {
+      const t = 1 - i / this.trail.length;
+      const w = this.thickness * t;
+      if (w < 0.5) continue;
+
+      ctx.beginPath();
+      ctx.moveTo(this.trail[i - 1].x, this.trail[i - 1].y);
+      ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
+
+    // Draw pattern (diamond scales)
+    for (let i = 2; i < this.trail.length; i += 4) {
+      const t = 1 - i / this.trail.length;
+      const s = this.thickness * t * 0.3;
+      if (s < 1) continue;
+      ctx.beginPath();
+      ctx.arc(this.trail[i].x, this.trail[i].y, s, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fill();
+    }
+
+    // Draw head
+    const head = this.trail[0];
+    const next = this.trail[1];
+    const headAngle = Math.atan2(head.y - next.y, head.x - next.x);
+
+    // Head shape
+    ctx.beginPath();
+    ctx.ellipse(head.x, head.y, this.thickness * 0.7, this.thickness * 0.5, headAngle, 0, Math.PI * 2);
+    ctx.fillStyle = this.color;
+    ctx.fill();
+
+    // Eyes
+    if (this.hasEyes) {
+      const eyeDist = this.thickness * 0.3;
+      const eyeSize = Math.max(1.5, this.thickness * 0.15);
+      const perpAngle = headAngle + Math.PI / 2;
+      const fwd = this.thickness * 0.2;
+
+      for (const side of [-1, 1]) {
+        const ex = head.x + Math.cos(headAngle) * fwd + Math.cos(perpAngle) * eyeDist * side;
+        const ey = head.y + Math.sin(headAngle) * fwd + Math.sin(perpAngle) * eyeDist * side;
+        ctx.beginPath();
+        ctx.arc(ex, ey, eyeSize, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.fill();
+        // Pupil
+        ctx.beginPath();
+        ctx.arc(ex + Math.cos(headAngle) * eyeSize * 0.3, ey + Math.sin(headAngle) * eyeSize * 0.3, eyeSize * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.8)';
+        ctx.fill();
+      }
+
+      // Tongue (flicker)
+      if (Math.sin(this.time * 0.15) > 0.3) {
+        const tongueLen = this.thickness * 0.8;
+        const tx = head.x + Math.cos(headAngle) * this.thickness * 0.7;
+        const ty = head.y + Math.sin(headAngle) * this.thickness * 0.7;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx + Math.cos(headAngle) * tongueLen, ty + Math.sin(headAngle) * tongueLen);
+        // Fork
+        const forkLen = tongueLen * 0.35;
+        const forkAngle1 = headAngle + 0.4;
+        const forkAngle2 = headAngle - 0.4;
+        const tipX = tx + Math.cos(headAngle) * tongueLen;
+        const tipY = ty + Math.sin(headAngle) * tongueLen;
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX + Math.cos(forkAngle1) * forkLen, tipY + Math.sin(forkAngle1) * forkLen);
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX + Math.cos(forkAngle2) * forkLen, tipY + Math.sin(forkAngle2) * forkLen);
+        ctx.strokeStyle = 'rgba(255,80,80,0.6)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+const snakes = [];
+for (let i = 0; i < 8; i++) {
+  snakes.push(new Snake());
+}
+
+function animateSnakes() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (const snake of snakes) {
+    snake.update();
+    snake.draw();
+  }
+  requestAnimationFrame(animateSnakes);
+}
+animateSnakes();
+
+// ─── GAME STATE ───
+const WINS = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+let peer = null;
+let conn = null;
+let mySymbol = null;
+let cells = Array(9).fill(null);
+let current = 'X';
+let gameOver = false;
+let scores = { X: 0, O: 0, D: 0 };
+let myRoomCode = null;
+
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const lobbyEl = document.getElementById('lobby');
+const gameAreaEl = document.getElementById('gameArea');
+const lobbyMenu = document.getElementById('lobbyMenu');
+const lobbyWaiting = document.getElementById('lobbyWaiting');
+const lobbyError = document.getElementById('lobbyError');
+const connInfo = document.getElementById('connInfo');
+const roleLabel = document.getElementById('roleLabel');
+const roomCodeDisplay = document.getElementById('roomCodeDisplay');
+const joinInput = document.getElementById('joinInput');
+
+// Allow Enter key on join input
+joinInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') joinGame();
+});
+
+// ─── PEER / NETWORKING ───
+
+function generateCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+function createGame() {
+  lobbyError.textContent = '';
+  mySymbol = 'X';
+  myRoomCode = generateCode();
+
+  peer = new Peer('ttt-' + myRoomCode, {
+    debug: 0
+  });
+
+  peer.on('open', () => {
+    lobbyMenu.style.display = 'none';
+    lobbyWaiting.style.display = 'block';
+    roomCodeDisplay.textContent = myRoomCode;
+  });
+
+  peer.on('connection', (c) => {
+    conn = c;
+    setupConnection();
+    startGame();
+  });
+
+  peer.on('error', (err) => {
+    if (err.type === 'unavailable-id') {
+      lobbyError.textContent = 'Code already in use, try again.';
+      peer.destroy();
+      myRoomCode = generateCode();
+      createGame();
+    } else {
+      lobbyError.textContent = 'Connection error. Please try again.';
+    }
+  });
+}
+
+function joinGame() {
+  lobbyError.textContent = '';
+  const code = joinInput.value.trim().toUpperCase();
+  if (!code || code.length < 4) {
+    lobbyError.textContent = 'Please enter a valid game code.';
+    return;
+  }
+
+  mySymbol = 'O';
+
+  peer = new Peer(undefined, { debug: 0 });
+
+  peer.on('open', () => {
+    conn = peer.connect('ttt-' + code);
+    conn.on('open', () => {
+      setupConnection();
+      startGame();
+    });
+    conn.on('error', () => {
+      lobbyError.textContent = 'Could not connect. Check the code.';
+    });
+  });
+
+  peer.on('error', (err) => {
+    lobbyError.textContent = 'Game not found. Check the code and try again.';
+  });
+
+  // Timeout for connection
+  setTimeout(() => {
+    if (!conn || !conn.open) {
+      lobbyError.textContent = 'Connection timed out. Check the code.';
+      if (peer) peer.destroy();
+    }
+  }, 10000);
+}
+
+function setupConnection() {
+  conn.on('data', (data) => {
+    const msg = data;
+    switch (msg.type) {
+      case 'move':
+        applyMove(msg.index, msg.player);
+        break;
+      case 'restart':
+        resetBoard();
+        break;
+      case 'chat':
+        break;
+    }
+  });
+
+  conn.on('close', () => {
+    connInfo.innerHTML = '<span class="dot red"></span> Opponent disconnected';
+    statusEl.textContent = 'Opponent left';
+    gameOver = true;
+  });
+}
+
+function send(msg) {
+  if (conn && conn.open) {
+    conn.send(msg);
+  }
+}
+
+// ─── GAME LOGIC ───
+
+function startGame() {
+  lobbyEl.style.display = 'none';
+  gameAreaEl.classList.add('active');
+  roleLabel.textContent = `You are ${mySymbol}`;
+  connInfo.innerHTML = '<span class="dot green"></span> Connected';
+  resetBoard();
+}
+
+function createBoard() {
+  boardEl.innerHTML = '';
+  for (let i = 0; i < 9; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'cell';
+    btn.dataset.index = i;
+    btn.addEventListener('click', handleClick);
+    boardEl.appendChild(btn);
+  }
+}
+
+function resetBoard() {
+  cells = Array(9).fill(null);
+  current = 'X';
+  gameOver = false;
+  createBoard();
+  updateStatus();
+}
+
+function updateStatus() {
+  if (gameOver) return;
+  if (current === mySymbol) {
+    statusEl.textContent = "Your turn (" + mySymbol + ")";
+  } else {
+    statusEl.textContent = "Opponent's turn (" + current + ")";
+  }
+}
+
+function handleClick(e) {
+  if (gameOver) return;
+  if (current !== mySymbol) return;
+  const i = +e.target.dataset.index;
+  if (cells[i]) return;
+
+  // Apply locally
+  applyMove(i, mySymbol);
+
+  // Send to opponent
+  send({ type: 'move', index: i, player: mySymbol });
+}
+
+function applyMove(index, player) {
+  cells[index] = player;
+  const btn = boardEl.children[index];
+  btn.textContent = player;
+  btn.classList.add('taken', player.toLowerCase(), 'placed');
+
+  const winCombo = WINS.find(c => c.every(j => cells[j] === player));
+  if (winCombo) {
+    gameOver = true;
+    if (player === mySymbol) {
+      statusEl.textContent = "You win!";
+    } else {
+      statusEl.textContent = "You lose!";
+    }
+    winCombo.forEach(j => boardEl.children[j].classList.add('win'));
+    scores[player]++;
+    updateScores();
+    return;
+  }
+
+  if (cells.every(c => c)) {
+    gameOver = true;
+    statusEl.textContent = "It's a draw!";
+    scores.D++;
+    updateScores();
+    return;
+  }
+
+  current = current === 'X' ? 'O' : 'X';
+  updateStatus();
+}
+
+function updateScores() {
+  document.getElementById('sx').textContent = scores.X;
+  document.getElementById('so').textContent = scores.O;
+  document.getElementById('sd').textContent = scores.D;
+}
+
+function requestRestart() {
+  send({ type: 'restart' });
+  resetBoard();
+}
+
+function leaveGame() {
+  if (conn) conn.close();
+  if (peer) peer.destroy();
+  conn = null;
+  peer = null;
+  mySymbol = null;
+  scores = { X: 0, O: 0, D: 0 };
+  updateScores();
+  gameAreaEl.classList.remove('active');
+  lobbyEl.style.display = 'flex';
+  lobbyMenu.style.display = 'block';
+  lobbyWaiting.style.display = 'none';
+  lobbyError.textContent = '';
+  joinInput.value = '';
+}
+
+function backToMenu() {
+  if (peer) peer.destroy();
+  peer = null;
+  lobbyMenu.style.display = 'block';
+  lobbyWaiting.style.display = 'none';
+  lobbyError.textContent = '';
+}
+
+function copyCode() {
+  navigator.clipboard.writeText(myRoomCode).then(() => {
+    const btn = document.querySelector('#lobbyWaiting .btn.secondary');
+    const orig = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = orig, 1500);
+  });
+}
+</script>
+</body>
+</html>
